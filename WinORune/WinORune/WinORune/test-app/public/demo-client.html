@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WinORune Client Snippet — Demo</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        background: #0f172a;
+        color: #e2e8f0;
+        padding: 2rem;
+      }
+      h1 { margin: 0 0 0.25rem; font-size: 1.6rem; }
+      .sub { color: #94a3b8; margin-bottom: 1.5rem; max-width: 760px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0.75rem; max-width: 1100px; }
+      .card { background: #1e293b; border: 1px solid #334155; border-radius: 0.75rem; padding: 1rem; }
+      .card h2 { margin: 0 0 0.75rem; font-size: 0.95rem; color: #cbd5e1; }
+      button {
+        background: #0ea5e9; color: #04202e; font-weight: 600; border: 0; border-radius: 0.5rem;
+        padding: 0.6rem 1rem; cursor: pointer; font-size: 0.9rem; margin: 0 0 0.6rem; width: 100%;
+      }
+      button:hover { background: #38bdf8; }
+      button.danger { background: #ef4444; color: #fff; }
+      button.warn { background: #f59e0b; color: #042016; }
+      .status { display: flex; gap: 0.5rem; align-items: center; font-size: 0.9rem; margin-bottom: 0.5rem; }
+      .dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: #64748b; }
+      .dot.on { background: #22c55e; }
+      .dot.off { background: #ef4444; }
+      .kv { font-size: 0.85rem; color: #94a3b8; }
+      .kv b { color: #e2e8f0; font-weight: 600; }
+      .log { max-height: 240px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 0.78rem; }
+      .log .row { border-bottom: 1px solid #334155; padding: 0.35rem 0; color: #94a3b8; }
+      .log .row b { color: #e2e8f0; }
+      pre { background: #0b1220; border: 1px solid #334155; border-radius: 0.5rem; padding: 0.75rem; overflow-x: auto; font-size: 0.78rem; }
+      .muted { color: #94a3b8; font-size: 0.85rem; }
+      code { background: #0b1220; padding: 0.1rem 0.35rem; border-radius: 0.3rem; }
+    </style>
+  </head>
+  <body>
+    <h1>WinORune Client Snippet — Demo</h1>
+    <p class="sub">
+      This page installs <code>winorune.js</code> exactly like a customer would, then reports
+      browser-side errors to <code>POST /api/v1/client/events</code>. Open the incident in
+      <a href="http://localhost:3000/incidents" target="_blank" style="color:#38bdf8">WinORune</a>
+      after triggering something below.
+    </p>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Snippet status</h2>
+        <div class="status"><span class="dot" id="api-dot"></span><span id="api-label">checking backend...</span></div>
+        <div class="kv">
+          Endpoint: <b id="kv-endpoint"></b><br />
+          Service: <b id="kv-service"></b><br />
+          Key: <b id="kv-key"></b><br />
+          Queue: <b id="kv-queue">0</b> events &middot; Last send: <b id="kv-result">none</b>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Trigger client-side errors</h2>
+        <button class="danger" id="btn-throw">throw new Error()</button>
+        <button class="danger" id="btn-reject">Promise.reject()</button>
+        <button class="warn" id="btn-fetch">Fetch a 404</button>
+        <button class="warn" id="btn-img">Load a broken <img></button>
+      </div>
+
+      <div class="card">
+        <h2>Manual reporting</h2>
+        <button id="btn-manual">WinORune.sendError()</button>
+        <div class="muted">Sends a warning event with custom metadata, no exception involved.</div>
+      </div>
+
+      <div class="card" style="grid-column: 1 / -1">
+        <h2>Install snippet</h2>
+        <pre>&lt;script src="http://localhost:4000/winorune.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+  window.__WINORUNE__ = {
+    key: 'winorune-dev-key',
+    endpoint: 'http://localhost:8000/api/v1/client/events',
+    service: 'demo-client',
+  };
+&lt;/script&gt;</pre>
+        <div class="muted">This page already loaded the snippet above — events below are live.</div>
+      </div>
+
+      <div class="card" style="grid-column: 1 / -1">
+        <h2>Events captured by the snippet</h2>
+        <div class="log" id="log"><div class="row muted">None yet.</div></div>
+      </div>
+    </div>
+
+    <script>
+      window.__WINORUNE__ = {
+        key: 'winorune-dev-key',
+        endpoint: 'http://localhost:8000/api/v1/client/events',
+        service: 'demo-client',
+      };
+    </script>
+    <script src="/winorune.js"></script>
+    <script>
+      var $ = function (id) { return document.getElementById(id); };
+      var logEl = $('log');
+
+      function info(msg) {
+        var row = document.createElement('div');
+        row.className = 'row';
+        row.innerHTML = '<b>' + new Date().toLocaleTimeString() + '</b> ' + msg;
+        logEl.prepend(row);
+      }
+
+      function refreshQueue() {
+        $('kv-queue').textContent = (globalThis.WinORune && globalThis.WinORune.getQueueLength()) || 0;
+        var r = globalThis.WinORune && globalThis.WinORune.getLastResult();
+        $('kv-result').textContent = r ? (r.ok ? 'ok (' + r.status + ')' : r.error) : 'none';
+      }
+
+      async function checkHealth() {
+        try {
+          var res = await fetch('http://localhost:8000/api/v1/client/health');
+          var data = await res.json();
+          $('api-dot').className = 'dot on';
+          $('api-label').textContent = data.enabled ? 'backend reachable - ingest enabled' : 'backend reachable - ingest DISABLED';
+        } catch (_) {
+          $('api-dot').className = 'dot off';
+          $('api-label').textContent = 'backend offline (start uvicorn on :8000)';
+        }
+      }
+
+      $('kv-endpoint').textContent = 'http://localhost:8000/api/v1/client/events';
+      $('kv-service').textContent = 'demo-client';
+      $('kv-key').textContent = 'winorune-dev-key';
+
+      $('btn-throw').addEventListener('click', function () {
+        info('clicked: throwing window error');
+        setTimeout(function () { throw new Error('Demo client crashed — button click handler'); }, 0);
+      });
+      $('btn-reject').addEventListener('click', function () {
+        info('clicked: unhandled rejection');
+        setTimeout(function () { Promise.reject(new Error('Demo promise rejected with no catch')); }, 0);
+      });
+      $('btn-fetch').addEventListener('click', function () {
+        info('clicked: fetch /missing-resource');
+        fetch('/missing-resource-404').catch(function () {});
+      });
+      $('btn-img').addEventListener('click', function () {
+        info('clicked: broken image');
+        var img = document.createElement('img');
+        img.src = '/definitely-not-an-image.png';
+        document.body.appendChild(img);
+      });
+      $('btn-manual').addEventListener('click', function () {
+        info('clicked: WinORune.sendError()');
+        globalThis.WinORune.sendError('Manual report from the demo page', {
+          severity: 'warning',
+          metadata: { page: 'demo-client.html', pressed_by: 'human' },
+        });
+      });
+
+      setInterval(refreshQueue, 1000);
+      setInterval(checkHealth, 5000);
+      checkHealth();
+      refreshQueue();
+    </script>
+  </body>
+</html>

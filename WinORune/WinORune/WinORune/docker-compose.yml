@@ -1,0 +1,171 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: WinORune-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: WinORune
+      POSTGRES_USER: WinORune
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backups:/backups
+    ports:
+      - "127.0.0.1:5432:5432"  # Only expose to localhost
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U WinORune"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - WinORune
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: WinORune-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Core settings
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      NODE_ENV: production
+      ENVIRONMENT: production
+
+      # Client ingest
+      WINORUNE_CLIENT_INGEST_KEY: ${WINORUNE_CLIENT_INGEST_KEY}
+      CLIENT_INGEST_ENABLED: ${CLIENT_INGEST_ENABLED}
+
+      # Database
+      POSTGRES_URL: postgresql://WinORune:${POSTGRES_PASSWORD}@postgres:5432/WinORune
+
+      # Kubernetes Integration (uses host kubectl)
+      K8S_ENABLED: "true"
+      K8S_NAMESPACE: default
+      K8S_MCP_COMMAND: "npx -y kubernetes-mcp-server@latest"
+      K8S_ENABLE_DESTRUCTIVE_OPERATIONS: "false"
+
+      # PagerDuty (optional)
+      PAGERDUTY_ENABLED: ${PAGERDUTY_ENABLED:-false}
+      PAGERDUTY_API_KEY: ${PAGERDUTY_API_KEY:-}
+      PAGERDUTY_USER_EMAIL: ${PAGERDUTY_USER_EMAIL:-}
+
+      # Slack (optional)
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+    ports:
+      - "127.0.0.1:8000:8000"  # Only expose to localhost
+    volumes:
+      - /root/.kube/config:/root/.kube/config:ro  # For kubectl access to K3s
+      - ./logs/backend:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    networks:
+      - WinORune
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: WinORune-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      # Backend connection
+      NEXT_PUBLIC_API_URL: http://backend:8000
+
+      # Database (for frontend server-side operations)
+      POSTGRES_URL: postgresql://WinORune:${POSTGRES_PASSWORD}@postgres:5432/WinORune
+
+      # Node environment
+      NODE_ENV: production
+      NEXT_TELEMETRY_DISABLED: 1
+    ports:
+      - "127.0.0.1:3000:3000"  # Only expose to localhost
+    healthcheck:
+      # Use 127.0.0.1: some base images resolve "localhost" to IPv6 (::1),
+      # where the server is not listening, causing a false "unhealthy" state.
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3000"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - WinORune
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  nginx:
+    image: nginx:alpine
+    container_name: WinORune-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.local.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - frontend
+      - backend
+      - error-trigger-app
+    networks:
+      - WinORune
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  error-trigger-app:
+    build:
+      context: ./error-trigger-app
+      dockerfile: Dockerfile
+    container_name: WinORune-error-trigger
+    restart: unless-stopped
+    environment:
+      WINORUNE_API_BASE: http://backend:8000
+      WINORUNE_CLIENT_INGEST_KEY: ${WINORUNE_CLIENT_INGEST_KEY}
+      APP_SERVICE_NAME: error-trigger-app
+      PORT: "4100"
+    ports:
+      - "127.0.0.1:4100:4100"
+    depends_on:
+      - backend
+    networks:
+      - WinORune
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  WinORune:
+    driver: bridge

@@ -1,0 +1,21 @@
+{
+  "name": "winorune-test-app",
+  "version": "1.0.0",
+  "description": "Sample web app that reports errors to PagerDuty so WinORune can analyze and auto-remediate them",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "node src/index.js",
+    "mock-pd": "node src/mock-pd.js",
+    "start": "node src/index.js",
+    "test": "node --check src/index.js && node --check src/pagerduty.js && node --check src/mock-pd.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2"
+  }
+}

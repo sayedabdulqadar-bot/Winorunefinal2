@@ -1,0 +1,8 @@
+{
+  "name": "winorune-backend",
+  "version": "0.1.0",
+  "description": "Backend dependencies for WinORune",
+  "dependencies": {
+    "kubernetes-mcp-server": "latest"
+  }
+}

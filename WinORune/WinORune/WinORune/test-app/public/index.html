@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WinORune Test App</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        background: #0f172a;
+        color: #e2e8f0;
+        padding: 2rem;
+      }
+      h1 { margin: 0 0 0.25rem; font-size: 1.6rem; }
+      .sub { color: #94a3b8; margin-bottom: 1.5rem; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.75rem; max-width: 1100px; }
+      .card {
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 0.75rem;
+        padding: 1rem;
+      }
+      .card h2 { margin: 0 0 0.75rem; font-size: 0.95rem; color: #cbd5e1; }
+      button {
+        background: #0ea5e9;
+        color: #04202e;
+        font-weight: 600;
+        border: 0;
+        border-radius: 0.5rem;
+        padding: 0.6rem 1rem;
+        cursor: pointer;
+        font-size: 0.9rem;
+        margin: 0 0 0.6rem;
+        width: 100%;
+      }
+      button:hover { background: #38bdf8; }
+      button.danger { background: #ef4444; color: #fff; }
+      button.green { background: #10b981; color: #042016; }
+      .status { display: flex; gap: 0.5rem; align-items: center; font-size: 0.9rem; margin-bottom: 0.5rem; }
+      .dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: #64748b; }
+      .dot.on { background: #22c55e; }
+      .dot.mock { background: #f59e0b; }
+      .log { max-height: 300px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 0.78rem; }
+      .log .row { border-bottom: 1px solid #334155; padding: 0.35rem 0; color: #94a3b8; }
+      .log .row b { color: #e2e8f0; }
+      .log .row.error { color: #fca5a5; }
+      .muted { color: #94a3b8; font-size: 0.85rem; }
+      code { background: #0b1220; padding: 0.1rem 0.35rem; border-radius: 0.3rem; }
+    </style>
+  </head>
+  <body>
+    <h1>WinORune Test App</h1>
+    <p class="sub">Break it on purpose — watch it appear in WinORune, get analyzed by AI, and posted to Slack.</p>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Connections</h2>
+        <div class="status"><span class="dot" id="pd-dot"></span><span id="pd-label">checking...</span></div>
+        <div class="muted" id="pd-url"></div>
+        <div class="muted" style="margin-top:0.5rem">
+          WinORune: <a id="winorune-link" href="#" target="_blank" style="color:#38bdf8">open incidents</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Trigger an error</h2>
+        <button data-type="server_down">Server Down — 503</button>
+        <button data-type="db_timeout">Database Timeout — 504</button>
+        <button data-type="high_error_rate">High Error Rate — 500</button>
+        <button data-type="memory_leak">Memory Leak — 500</button>
+      </div>
+
+      <div class="card">
+        <h2>More</h2>
+        <button data-type="slow_response">Slow Response — 504</button>
+        <button data-type="suspicious_ip">Suspicious IP — 400</button>
+        <button class="green" id="resolve-btn">Resolve last incident</button>
+        <div class="muted">Resolve sends a PD &ldquo;resolve&rdquo; event so WinORune closes the incident.</div>
+      </div>
+
+      <div class="card" style="grid-column: 1 / -1">
+        <h2>Recently sent to PagerDuty</h2>
+        <div class="log" id="log"><div class="row muted">No events yet — hit a button above.</div></div>
+      </div>
+    </div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const logEl = $('log');
+
+      async function refreshStatus() {
+        try {
+          const res = await fetch('/api/status');
+          const data = await res.json();
+          const url = data.pd.events_url || '';
+          const mock = url.includes('localhost');
+          $('pd-dot').className = 'dot ' + (mock ? 'mock' : 'on');
+          $('pd-label').textContent = mock
+            ? 'Mock PagerDuty (local)'
+            : (data.pd.configured ? 'Real PagerDuty (connected)' : 'Real PagerDuty (routing key not set)');
+          $('pd-url').textContent = url;
+          $('winorune-link').href = window.location.protocol + '//' + window.location.hostname + ':3000/incidents';
+        } catch (_) {
+          $('pd-label').textContent = 'app offline';
+          $('pd-dot').className = 'dot';
+        }
+      }
+
+      async function refreshLog() {
+        try {
+          const res = await fetch('/api/pd-events');
+          const { events } = await res.json();
+          logEl.innerHTML = '';
+          if (!events.length) {
+            logEl.innerHTML = '<div class="row muted">No events yet.</div>';
+            return;
+          }
+          for (const e of events.slice(0, 20)) {
+            const row = document.createElement('div');
+            row.className = 'row' + (e.type === 'error' ? ' error' : '');
+            row.innerHTML = `<b>${e.event_action || e.type}</b> ${e.summary || e.dedup_key || ''} <span class="muted">${e.at || ''}</span>` +
+              (e.error ? ` — <b>${e.error}</b>` : '');
+            logEl.appendChild(row);
+          }
+        } catch (_) {
+          /* ignore */
+        }
+      }
+
+      document.querySelectorAll('button[data-type]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await fetch('/boom', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ type: btn.dataset.type }),
+            });
+          } catch (_) {
+            /* 5xx is expected */
+          }
+          setTimeout(refreshLog, 500);
+        });
+      });
+
+      $('resolve-btn').addEventListener('click', async () => {
+        await fetch('/api/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        setTimeout(refreshLog, 400);
+      });
+
+      refreshStatus();
+      refreshLog();
+      setInterval(refreshLog, 2000);
+    </script>
+  </body>
+</html>

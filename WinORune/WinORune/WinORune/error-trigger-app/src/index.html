@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="description" content="WinORune Error Control Room — fire production-grade failures and watch AI detect, analyze and resolve them in real time." />
+<meta name="color-scheme" content="dark" />
+<title>WinORune — Error Control Room</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --bg-2: #0a101d;
+    --panel: rgba(255, 255, 255, 0.035);
+    --panel-2: rgba(255, 255, 255, 0.055);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #e8ecf4;
+    --muted: #94a3b8;
+    --faint: #64748b;
+    --brand: #fb923c;
+    --brand-2: #f97316;
+    --brand-ink: #1a0f05;
+    --green: #34d399;
+    --red: #f87171;
+    --amber: #fbbf24;
+    --blue: #60a5fa;
+    --radius: 16px;
+    --radius-sm: 11px;
+    --shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    color: var(--text);
+    background:
+      radial-gradient(1100px 700px at 82% -12%, rgba(251, 146, 60, 0.16), transparent 60%),
+      radial-gradient(900px 640px at 8% 0%, rgba(59, 130, 246, 0.14), transparent 55%),
+      linear-gradient(180deg, var(--bg-2) 0%, var(--bg) 55%, #05080f 100%);
+    background-attachment: fixed;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+    background-size: 46px 46px;
+    mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, #000 20%, transparent 85%);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .wrap { position: relative; z-index: 1; max-width: 1240px; margin: 0 auto; padding: 26px 22px 72px; }
+  a { color: var(--brand); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* ---------- Top bar ---------- */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 18px;
+    flex-wrap: wrap; padding-bottom: 20px; border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .logo {
+    width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0;
+    background: linear-gradient(150deg, var(--brand), var(--brand-2));
+    box-shadow: 0 8px 24px rgba(249, 115, 22, 0.35);
+    color: var(--brand-ink); font-weight: 900; font-size: 20px;
+  }
+  .brand .name { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+  .brand .name span { color: var(--brand); }
+  .brand .tag { font-size: 11px; color: var(--faint); letter-spacing: 0.08em; text-transform: uppercase; }
+
+  .statusbar { display: flex; gap: 10px; flex-wrap: wrap; }
+  .chip {
+    display: flex; flex-direction: column; gap: 4px; min-width: 138px;
+    border: 1px solid var(--border); background: var(--panel); border-radius: 12px; padding: 9px 13px;
+    backdrop-filter: blur(8px);
+  }
+  .chip .k { color: var(--faint); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .chip .v { font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--faint); transition: background .2s, box-shadow .2s; }
+  .dot.green { background: var(--green); box-shadow: 0 0 10px rgba(52, 211, 153, 0.85); }
+  .dot.red { background: var(--red); box-shadow: 0 0 10px rgba(248, 113, 113, 0.85); }
+  .dot.amber { background: var(--amber); box-shadow: 0 0 10px rgba(251, 191, 36, 0.85); }
+  .dot.pulse { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 800; border-radius: 999px; padding: 3px 10px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .badge.yolo { background: rgba(220, 38, 38, 0.18); color: #fca5a5; border: 1px solid rgba(220, 38, 38, 0.5); }
+  .badge.plan { background: rgba(251, 146, 60, 0.15); color: #fdba74; border: 1px solid rgba(251, 146, 60, 0.5); }
+  .badge.approval { background: rgba(59, 130, 246, 0.15); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.5); }
+  .badge.unknown { background: rgba(156, 163, 175, 0.12); color: #d1d5db; border: 1px solid rgba(156, 163, 175, 0.4); }
+
+  /* ---------- Hero ---------- */
+  .hero { padding: 34px 0 8px; max-width: 780px; }
+  .hero .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--brand); background: rgba(251, 146, 60, 0.1);
+    border: 1px solid rgba(251, 146, 60, 0.28); border-radius: 999px; padding: 5px 12px; margin-bottom: 16px;
+  }
+  .hero h1 { margin: 0; font-size: clamp(30px, 4.6vw, 46px); line-height: 1.05; letter-spacing: -0.035em; font-weight: 850; }
+  .hero h1 .grad { background: linear-gradient(100deg, #fdba74, var(--brand), #f97316); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p { margin: 16px 0 0; color: var(--muted); font-size: 15.5px; line-height: 1.6; }
+  .hero .flowline { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--faint); }
+  .flowline .step { border: 1px solid var(--border); background: var(--panel); border-radius: 999px; padding: 5px 12px; color: var(--muted); font-weight: 600; }
+  .flowline .arrow { color: var(--brand); font-weight: 800; }
+
+  /* ---------- Toolbar ---------- */
+  .toolbar { margin-top: 30px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+  .toolbar h2 { margin: 0; font-size: 15px; letter-spacing: 0.01em; color: #cbd5e1; font-weight: 700; }
+  .toolbar h2 .count { color: var(--faint); font-weight: 500; }
+  .tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .search {
+    display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); background: var(--panel);
+    border-radius: 11px; padding: 8px 12px; color: var(--muted); min-width: 210px;
+  }
+  .search input { border: none; background: transparent; color: var(--text); outline: none; font-size: 13px; width: 100%; font-family: var(--sans); }
+  .search input::placeholder { color: var(--faint); }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filter {
+    cursor: pointer; border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+    border-radius: 999px; padding: 6px 13px; font-size: 12px; font-weight: 700; transition: all .15s;
+  }
+  .filter:hover { border-color: var(--border-strong); color: var(--text); }
+  .filter.active { background: linear-gradient(180deg, rgba(251, 146, 60, 0.22), rgba(249, 115, 22, 0.14)); border-color: rgba(251, 146, 60, 0.55); color: #fdba74; }
+
+  /* ---------- Error grid ---------- */
+  .grid { margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 16px; }
+  .card {
+    position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius);
+    background: linear-gradient(165deg, var(--panel-2), rgba(255, 255, 255, 0.012));
+    padding: 17px; transition: transform .16s ease, border-color .16s, box-shadow .16s;
+    display: flex; flex-direction: column; backdrop-filter: blur(6px);
+  }
+  .card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+  .card:hover { transform: translateY(-3px); border-color: rgba(251, 146, 60, 0.45); box-shadow: var(--shadow); }
+  .card.muted { opacity: 0.6; }
+  .card[hidden] { display: none; }
+  .card .toprow { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .ico { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; font-size: 18px; flex-shrink: 0; }
+  .sev { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; padding: 3px 9px; border-radius: 999px; }
+  .sev.critical { background: rgba(220, 38, 38, 0.18); color: #fca5a5; }
+  .sev.high { background: rgba(251, 146, 60, 0.16); color: #fdba74; }
+  .sev.medium { background: rgba(234, 179, 8, 0.15); color: #fde047; }
+  .sev.low { background: rgba(96, 165, 250, 0.15); color: #93c5fd; }
+  .card h3 { margin: 13px 0 5px; font-size: 15.5px; letter-spacing: -0.01em; }
+  .card .msg { font-size: 12.5px; color: var(--muted); line-height: 1.5; min-height: 38px; margin: 0; }
+  .card .type { font-size: 11px; color: var(--faint); margin: 9px 0 0; font-family: var(--mono); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .tagpill { border: 1px solid var(--border); border-radius: 6px; padding: 1px 7px; font-size: 10.5px; }
+  .tagpill.auto { color: #6ee7b7; border-color: rgba(52, 211, 153, 0.35); }
+  .tagpill.manual { color: var(--muted); }
+
+  /* ---------- Category sections ---------- */
+  .cat { margin-top: 28px; }
+  .cat:first-child { margin-top: 4px; }
+  .cat[hidden] { display: none; }
+  .cat-head { display: flex; align-items: baseline; gap: 10px; margin: 0 2px 12px; flex-wrap: wrap; }
+  .cat-head h3 { margin: 0; font-size: 15px; letter-spacing: -0.01em; }
+  .cat-head .cat-desc { font-size: 12px; color: var(--muted); }
+  .cat-head .cat-count { margin-left: auto; font-size: 11px; color: var(--faint); font-family: var(--mono); }
+  .cat .grid { margin-top: 0; }
+
+  button.trigger {
+    margin-top: 14px; width: 100%; cursor: pointer; border-radius: var(--radius-sm); border: 1px solid rgba(255, 255, 255, 0.16);
+    background: linear-gradient(180deg, var(--brand), var(--brand-2)); color: var(--brand-ink); font-weight: 800;
+    padding: 11px 12px; font-size: 13.5px; font-family: var(--sans);
+    transition: filter .15s, transform .1s, opacity .15s;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  button.trigger:hover:not(:disabled) { filter: brightness(1.09); }
+  button.trigger:active:not(:disabled) { transform: scale(0.985); }
+  button.trigger:disabled { opacity: 0.55; cursor: not-allowed; }
+  button.trigger.busy { background: linear-gradient(180deg, #475569, #334155); color: #e2e8f0; }
+  button.trigger.done { background: linear-gradient(180deg, #10b981, #059669); color: #04231a; }
+  button.trigger.fail { background: linear-gradient(180deg, #ef4444, #dc2626); color: #2a0606; }
+  .spinner { width: 13px; height: 13px; border: 2px solid rgba(255, 255, 255, 0.4); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- Panels ---------- */
+  .panels { margin-top: 30px; display: grid; grid-template-columns: 1fr 1.05fr; gap: 18px; }
+  .panel {
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 18px;
+    min-width: 0; backdrop-filter: blur(6px); display: flex; flex-direction: column;
+  }
+  .panel-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .panel-head h2 { margin: 0; font-size: 13.5px; color: #cbd5e1; letter-spacing: 0.02em; display: flex; align-items: center; gap: 8px; }
+  .panel-head .count { color: var(--faint); font-weight: 500; font-size: 12px; }
+  .panel-head .spacer { margin-left: auto; }
+  .linkbtn { background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: 8px; padding: 5px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: all .15s; }
+  .linkbtn:hover { color: var(--text); border-color: var(--border-strong); }
+
+  .inc-list { display: flex; flex-direction: column; gap: 2px; max-height: 380px; overflow: auto; }
+  .inc {
+    display: grid; grid-template-columns: auto 1fr auto; gap: 11px; align-items: center;
+    padding: 11px 10px; border-radius: 10px; cursor: pointer; border: 1px solid transparent; transition: background .13s, border-color .13s;
+  }
+  .inc:hover { background: rgba(255, 255, 255, 0.04); border-color: var(--border); }
+  .inc .sdot { width: 9px; height: 9px; border-radius: 50%; }
+  .inc .body { min-width: 0; }
+  .inc .title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .inc .meta { font-size: 11px; color: var(--faint); margin-top: 3px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .pill { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+  .pill.triggered { color: #fca5a5; border-color: rgba(220, 38, 38, 0.45); background: rgba(220, 38, 38, 0.1); }
+  .pill.acknowledged { color: #fdba74; border-color: rgba(251, 146, 60, 0.45); background: rgba(251, 146, 60, 0.1); }
+  .pill.resolving { color: #fde047; border-color: rgba(234, 179, 8, 0.45); background: rgba(234, 179, 8, 0.1); }
+  .pill.resolved { color: #6ee7b7; border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.1); }
+  .pill.closed { color: #cbd5e1; }
+  .inc .time { font-size: 11px; color: var(--faint); font-family: var(--mono); white-space: nowrap; }
+
+  .log { flex: 1; min-height: 240px; max-height: 380px; overflow: auto; background: rgba(0, 0, 0, 0.42); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; font-family: var(--mono); font-size: 12px; line-height: 1.55; }
+  .log .line { padding: 2px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.035); word-break: break-word; }
+  .log .line:last-child { border-bottom: none; }
+  .log .t { color: #5b6879; }
+  .log .lvl { font-weight: 700; }
+  .log .INFO { color: #93c5fd; } .log .SUCCESS { color: #6ee7b7; } .log .WARNING { color: #fbbf24; } .log .ERROR { color: #f87171; } .log .DEBUG { color: #8b98a9; } .log .ALERT { color: #fca5a5; }
+  .log .msg { color: #cbd5e1; }
+
+  .empty { color: var(--faint); font-size: 12.5px; text-align: center; padding: 34px 12px; line-height: 1.6; }
+  .conn { font-size: 11px; color: var(--faint); margin-top: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  /* ---------- Modal ---------- */
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(4, 8, 15, 0.72); backdrop-filter: blur(5px); display: none; align-items: center; justify-content: center; z-index: 60; padding: 22px; }
+  .modal-backdrop.open { display: flex; animation: fade .16s ease; }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  .modal {
+    background: linear-gradient(180deg, #0e1626, #0a1120); border: 1px solid var(--border-strong); border-radius: 18px;
+    max-width: 820px; width: 100%; max-height: 88vh; overflow: auto; padding: 24px; box-shadow: var(--shadow);
+    animation: rise .18s ease;
+  }
+  @keyframes rise { from { transform: translateY(10px); opacity: 0.6; } to { transform: translateY(0); opacity: 1; } }
+  .modal h3 { margin: 0 0 8px; font-size: 19px; letter-spacing: -0.02em; }
+  .modal .meta { color: var(--muted); font-size: 12px; margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .modal .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; margin: 16px 0; }
+  .modal .chip { min-width: 0; }
+  .modal h4 { margin: 18px 0 8px; font-size: 13px; color: #cbd5e1; letter-spacing: 0.03em; text-transform: uppercase; }
+  .modal pre { background: rgba(0, 0, 0, 0.42); border: 1px solid var(--border); border-radius: 12px; padding: 14px; font-size: 12px; overflow: auto; font-family: var(--mono); color: #cbd5e1; line-height: 1.5; margin: 0; }
+  .kv { display: grid; grid-template-columns: 130px 1fr; gap: 8px 14px; font-size: 13px; }
+  .kv .k { color: var(--faint); }
+  .kv .v { color: var(--text); }
+  ul.clean { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  ul.clean li { margin-bottom: 4px; }
+  .modal .close { position: sticky; bottom: 0; width: 100%; margin-top: 18px; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: rgba(255, 255, 255, 0.06); color: var(--text); font-weight: 700; cursor: pointer; font-family: var(--sans); }
+  .modal .close:hover { background: rgba(255, 255, 255, 0.1); }
+  .analyzing { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; padding: 10px 0; }
+
+  /* ---------- Toasts ---------- */
+  .toasts { position: fixed; right: 20px; bottom: 20px; z-index: 80; display: flex; flex-direction: column; gap: 10px; max-width: 360px; }
+  .toast { border: 1px solid var(--border-strong); border-left-width: 3px; background: #0e1626; border-radius: 12px; padding: 12px 14px; box-shadow: var(--shadow); animation: rise .18s ease; }
+  .toast .tt { font-weight: 700; font-size: 13px; }
+  .toast .tm { font-size: 12px; color: var(--muted); margin-top: 3px; word-break: break-word; }
+  .toast.ok { border-left-color: var(--green); }
+  .toast.err { border-left-color: var(--red); }
+  .toast.info { border-left-color: var(--brand); }
+
+  .footer { margin-top: 34px; color: var(--faint); font-size: 12px; line-height: 1.7; border-top: 1px solid var(--border); padding-top: 20px; }
+  code { background: rgba(255, 255, 255, 0.08); padding: 1px 6px; border-radius: 5px; font-size: 0.92em; font-family: var(--mono); }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 8px; }
+
+  @media (max-width: 940px) { .panels { grid-template-columns: 1fr; } }
+  @media (max-width: 620px) { .wrap { padding: 20px 15px 56px; } .chip { min-width: 118px; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- Top bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">W</div>
+      <div>
+        <div class="name">WinORune <span>Error Control Room</span></div>
+        <div class="tag">Autonomous incident response</div>
+      </div>
+    </div>
+    <div class="statusbar" role="status" aria-live="polite">
+      <div class="chip">
+        <span class="k">Backend</span>
+        <span class="v"><span id="backendDot" class="dot"></span><span id="backendStatus">checking…</span></span>
+      </div>
+      <div class="chip">
+        <span class="k">AI mode</span>
+        <span id="aiModeWrap" class="v"><span class="badge unknown">unknown</span></span>
+      </div>
+      <div class="chip">
+        <span class="k">Logs stream</span>
+        <span class="v"><span id="sseDot" class="dot"></span><span id="sseStatus">connecting…</span></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section class="hero">
+    <span class="eyebrow">● Production failure simulator</span>
+    <h1>Fire a real failure.<br /><span class="grad">Watch AI resolve it.</span></h1>
+    <p>
+      One click simulates a production-grade incident. WinORune ingests it, streams the live AI analysis,
+      notifies on-call, and — in YOLO mode — remediates and resolves it autonomously.
+    </p>
+    <div class="flowline" aria-hidden="true">
+      <span class="step">Trigger</span><span class="arrow">→</span>
+      <span class="step">Ingest</span><span class="arrow">→</span>
+      <span class="step">AI analysis</span><span class="arrow">→</span>
+      <span class="step">Notify</span><span class="arrow">→</span>
+      <span class="step">Remediate</span><span class="arrow">→</span>
+      <span class="step">Resolve</span>
+    </div>
+  </section>
+
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <h2>Error catalog <span class="count" id="catalogCount"></span></h2>
+    <div class="tools">
+      <label class="search" for="searchInput">
+        <span aria-hidden="true">⌕</span>
+        <input id="searchInput" type="search" placeholder="Search errors…" autocomplete="off" />
+      </label>
+      <div class="filters" id="filters" role="group" aria-label="Filter by severity"></div>
+    </div>
+  </div>
+
+  <!-- Error grid (rendered by category) -->
+  <div id="grid" aria-live="polite"></div>
+
+  <!-- Panels -->
+  <div class="panels">
+    <section class="panel" aria-labelledby="incHeading">
+      <div class="panel-head">
+        <h2 id="incHeading">Live incidents <span class="count" id="incCount"></span></h2>
+        <span class="spacer"></span>
+        <button class="linkbtn" id="refreshIncidents" type="button">Refresh</button>
+      </div>
+      <div id="incidents" class="inc-list"><div class="empty">Loading incidents…</div></div>
+    </section>
+
+    <section class="panel" aria-labelledby="logHeading">
+      <div class="panel-head">
+        <h2 id="logHeading">Agent activity stream <span class="count" id="logCount">0</span></h2>
+        <span class="spacer"></span>
+        <button class="linkbtn" id="pauseLogs" type="button" aria-pressed="false">Pause</button>
+        <button class="linkbtn" id="clearLogs" type="button">Clear</button>
+      </div>
+      <div class="log" id="log" role="log" aria-live="polite" aria-relevant="additions"><div class="empty">Waiting for agent activity…</div></div>
+      <div class="conn" id="connText">—</div>
+    </section>
+  </div>
+
+  <footer class="footer">
+    Posts to <code>/api/v1/client/events</code> (WinORune client-ingest API), then streams
+    <code>/api/v1/agent-logs/stream</code> (SSE) so you can watch the agent analyze &amp; resolve in real time.
+    Configure <code>error-trigger-app/.env</code> → <code>WINORUNE_API_BASE</code> + <code>WINORUNE_CLIENT_INGEST_KEY</code>.
+  </footer>
+</div>
+
+<!-- Detail modal -->
+<div class="modal-backdrop" id="detail" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+  <div class="modal" id="modal">
+    <div id="detailContent"></div>
+    <button class="close" type="button" id="modalCloseBtn">Close</button>
+  </div>
+</div>
+
+<!-- Toasts -->
+<div class="toasts" id="toasts" aria-live="assertive" aria-atomic="false"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const grid = $("grid");
+  const logEl = $("log");
+  const incEl = $("incidents");
+  const incCountEl = $("incCount");
+  const logCountEl = $("logCount");
+  const connTextEl = $("connText");
+  const detail = $("detail");
+  const toastsEl = $("toasts");
+
+  const SEV_COLORS = { critical: "#dc2626", high: "#ea580c", medium: "#ca8a04", low: "#2563eb" };
+  const SEV_ICONS = { critical: "🔥", high: "⚠️", medium: "⚡", low: "ℹ️" };
+  const STATUS_COLORS = { triggered: "#f87171", acknowledged: "#fb923c", resolving: "#fbbf24", resolved: "#34d399", closed: "#94a3b8" };
+
+  const state = {
+    errors: [],
+    categories: [],
+    filter: "all",
+    query: "",
+    recentIncidents: [],
+    logEntries: 0,
+    paused: false,
+    pollTimer: null,
+    lastIncidentId: null,
+  };
+
+  /* ---------- utils ---------- */
+  const esc = (s) => String(s == null ? "" : s)
+    .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+
+  function relTime(iso) {
+    if (!iso) return "—";
+    const t = new Date(iso).getTime();
+    if (Number.isNaN(t)) return "—";
+    const diff = Math.round((Date.now() - t) / 1000);
+    if (diff < 5) return "just now";
+    if (diff < 60) return `${diff}s ago`;
+    if (diff < 3600) return `${Math.round(diff / 60)}m ago`;
+    if (diff < 86400) return `${Math.round(diff / 3600)}h ago`;
+    return `${Math.round(diff / 86400)}d ago`;
+  }
+
+  function setDot(id, cls) {
+    const el = $(id);
+    if (el) el.className = "dot" + (cls ? " " + cls : "");
+  }
+
+  function toast(kind, title, message) {
+    const el = document.createElement("div");
+    el.className = "toast " + kind;
+    el.innerHTML = `<div class="tt">${esc(title)}</div>` + (message ? `<div class="tm">${esc(message)}</div>` : "");
+    toastsEl.appendChild(el);
+    setTimeout(() => el.remove(), 6000);
+  }
+
+  /* ---------- log stream ---------- */
+  function appendLine(obj) {
+    if (!obj) return;
+    const empty = logEl.querySelector(".empty");
+    if (empty) empty.remove();
+    const line = document.createElement("div");
+    line.className = "line";
+    const ts = obj.timestamp ? new Date(obj.timestamp).toISOString().replace("T", " ").slice(0, 19) : "—";
+    const lvl = (obj.level || "INFO").toUpperCase();
+    line.innerHTML = `<span class="t">${esc(ts)}</span> <span class="lvl ${esc(lvl)}">[${esc(lvl)}]</span> <span class="msg">${esc(obj.message || "")}</span>`;
+    logEl.appendChild(line);
+    state.logEntries++;
+    logCountEl.textContent = state.logEntries;
+    while (logEl.children.length > 400) logEl.removeChild(logEl.firstChild);
+    if (!state.paused) logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  /* ---------- error catalog ---------- */
+  function renderFilters() {
+    const kinds = ["all", "critical", "high", "medium", "low"];
+    const counts = state.errors.reduce((acc, e) => { acc[e.severity] = (acc[e.severity] || 0) + 1; return acc; }, {});
+    $("filters").innerHTML = kinds.map((k) => {
+      const label = k === "all" ? "All" : k.charAt(0).toUpperCase() + k.slice(1);
+      const n = k === "all" ? state.errors.length : (counts[k] || 0);
+      return `<button type="button" class="filter${state.filter === k ? " active" : ""}" data-sev="${k}">${label} ${n}</button>`;
+    }).join("");
+    $("filters").querySelectorAll(".filter").forEach((btn) => {
+      btn.addEventListener("click", () => { state.filter = btn.dataset.sev; renderFilters(); applyFilter(); });
+    });
+  }
+
+  function makeCard(e) {
+    const sevColor = SEV_COLORS[e.severity] || "#6b7280";
+    const card = document.createElement("article");
+    card.className = "card";
+    card.dataset.id = e.id;
+    card.dataset.sev = e.severity;
+    card.dataset.cat = e.category || "application";
+    const safety = e.simulated === false ? "live" : "simulated";
+    card.innerHTML = `
+      <div class="toprow">
+        <div class="ico" style="background:${sevColor}22; color:${sevColor}" aria-hidden="true">${SEV_ICONS[e.severity] || "⚠️"}</div>
+        <span class="sev ${esc(e.severity)}">${esc(e.severity)}</span>
+      </div>
+      <h3>${esc(e.label)}</h3>
+      <p class="msg">${esc(e.message)}</p>
+      <div class="type">
+        <span>${esc(e.error_type)}</span>
+        <span class="tagpill ${safety === "simulated" ? "auto" : "manual"}">${safety}</span>
+      </div>
+      <button class="trigger" type="button" data-id="${esc(e.id)}">Trigger incident</button>`;
+    card.querySelector("button").addEventListener("click", () => trigger(e));
+    return card;
+  }
+
+  function renderErrors() {
+    grid.innerHTML = "";
+    const cats = state.categories.length
+      ? state.categories
+      : [{ id: "application", label: "Application Errors", description: "" }];
+    cats.forEach((cat) => {
+      const items = state.errors.filter((e) => (e.category || "application") === cat.id);
+      if (!items.length) return;
+      const section = document.createElement("section");
+      section.className = "cat";
+      section.dataset.cat = cat.id;
+      const head = document.createElement("div");
+      head.className = "cat-head";
+      head.innerHTML = `<h3>${esc(cat.label)}</h3>` +
+        (cat.description ? `<span class="cat-desc">${esc(cat.description)}</span>` : "") +
+        `<span class="cat-count">${items.length}</span>`;
+      const inner = document.createElement("div");
+      inner.className = "grid";
+      items.forEach((e) => inner.appendChild(makeCard(e)));
+      section.appendChild(head);
+      section.appendChild(inner);
+      grid.appendChild(section);
+    });
+    renderFilters();
+    applyFilter();
+  }
+
+  function applyFilter() {
+    const q = state.query.trim().toLowerCase();
+    let shown = 0;
+    grid.querySelectorAll(".card").forEach((card) => {
+      const e = state.errors.find((x) => x.id === card.dataset.id);
+      const matchSev = state.filter === "all" || card.dataset.sev === state.filter;
+      const haystack = e ? (e.label + " " + e.message + " " + e.error_type + " " + (e.category || "")).toLowerCase() : "";
+      const matchQ = !q || haystack.includes(q);
+      const hide = !(matchSev && matchQ);
+      card.hidden = hide;
+      if (!hide) shown++;
+    });
+    grid.querySelectorAll(".cat").forEach((section) => {
+      const anyVisible = Array.from(section.querySelectorAll(".card")).some((c) => !c.hidden);
+      section.hidden = !anyVisible;
+    });
+    $("catalogCount").textContent = shown ? `· ${shown} shown` : "· none match";
+  }
+
+  async function trigger(err) {
+    const btn = grid.querySelector(`button[data-id="${err.id}"]`);
+    if (btn) { btn.disabled = true; btn.classList.add("busy"); btn.innerHTML = '<span class="spinner" aria-hidden="true"></span>Triggering…'; }
+    appendLine({ timestamp: new Date().toISOString(), level: "ALERT", message: `Button pressed: ${err.label} — "${err.message}"` });
+    toast("info", "Incident triggered", err.label);
+
+    try {
+      const res = await fetch("/api/incidents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ error_id: err.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const reason = data.error || data.detail || `HTTP ${res.status}`;
+        appendLine({ timestamp: new Date().toISOString(), level: "ERROR", message: `Trigger failed (${res.status}): ${reason}` });
+        toast("err", "Trigger failed", String(reason));
+        if (btn) { btn.disabled = false; btn.classList.remove("busy"); btn.classList.add("fail"); btn.textContent = "Retry"; setTimeout(resetButton, 5000, btn); }
+        return;
+      }
+      const incidentId = data.incident_id || (data.backend && data.backend.incident_id);
+      appendLine({ timestamp: new Date().toISOString(), level: "SUCCESS", message: `Incident created: ${incidentId || "(queued)"} — AI analysis queued.` });
+      toast("ok", "Incident created", incidentId ? `ID ${incidentId}` : "Queued for analysis");
+      if (btn) { btn.classList.remove("busy"); btn.classList.add("done"); btn.textContent = "✓ Queued"; setTimeout(resetButton, 6000, btn); }
+      await refreshIncidents();
+      if (incidentId) startPolling(incidentId);
+    } catch (e) {
+      appendLine({ timestamp: new Date().toISOString(), level: "ERROR", message: `Trigger failed: ${e.message}` });
+      toast("err", "Trigger failed", e.message);
+      if (btn) { btn.disabled = false; btn.classList.remove("busy"); btn.classList.add("fail"); btn.textContent = "Retry"; setTimeout(resetButton, 5000, btn); }
+    }
+  }
+
+  function resetButton(btn) {
+    if (!btn) return;
+    btn.disabled = false;
+    btn.classList.remove("busy", "done", "fail");
+    btn.textContent = "Trigger incident";
+  }
+
+  /* ---------- incidents ---------- */
+  async function refreshIncidents() {
+    try {
+      const res = await fetch("/api/incidents");
+      if (!res.ok) { renderIncidentsError(); return; }
+      const data = await res.json();
+      state.recentIncidents = (data && data.incidents) || [];
+      renderIncidents();
+    } catch {
+      renderIncidentsError();
+    }
+  }
+
+  function renderIncidentsError() {
+    incEl.innerHTML = '<div class="empty">Could not reach the WinORune backend.<br/>Start it and refresh.</div>';
+    incCountEl.textContent = "";
+  }
+
+  function renderIncidents() {
+    const items = state.recentIncidents.slice(0, 12);
+    incCountEl.textContent = state.recentIncidents.length ? `· ${state.recentIncidents.length}` : "";
+    if (!items.length) {
+      incEl.innerHTML = '<div class="empty">No incidents yet.<br/>Trigger one above to start the flow.</div>';
+      return;
+    }
+    incEl.innerHTML = "";
+    items.forEach((inc) => {
+      const sevColor = SEV_COLORS[inc.severity] || "#6b7280";
+      const row = document.createElement("div");
+      row.className = "inc";
+      row.setAttribute("role", "button");
+      row.tabIndex = 0;
+      row.innerHTML = `
+        <span class="sdot" style="background:${sevColor}" aria-hidden="true"></span>
+        <div class="body">
+          <div class="title">${esc(inc.title || "Unnamed incident")}</div>
+          <div class="meta">
+            <span class="pill ${esc(inc.status || "")}">${esc(inc.status || "?")}</span>
+            <span>${esc(inc.severity || "")}</span>
+            ${inc.service_name ? `<span>· ${esc(inc.service_name)}</span>` : ""}
+          </div>
+        </div>
+        <span class="time" title="${esc(inc.created_at || "")}">${esc(relTime(inc.created_at))}</span>`;
+      const open = () => openIncident(inc.id);
+      row.addEventListener("click", open);
+      row.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); } });
+      incEl.appendChild(row);
+    });
+  }
+
+  /* ---------- polling a specific incident ---------- */
+  function startPolling(id) {
+    state.lastIncidentId = id;
+    if (state.pollTimer) clearInterval(state.pollTimer);
+    let ticks = 0;
+    const tick = async () => {
+      ticks++;
+      if (ticks > 90) { clearInterval(state.pollTimer); state.pollTimer = null; return; }
+      const ok = await openIncident(id, true);
+      if (ok && ticks > 1) {
+        const inc = state.recentIncidents.find((i) => i.id === id);
+        if (inc && (inc.status === "resolved" || inc.status === "closed")) {
+          clearInterval(state.pollTimer); state.pollTimer = null; refreshIncidents();
+        }
+      }
+    };
+    state.pollTimer = setInterval(tick, 2500);
+    tick();
+  }
+
+  /* ---------- detail modal ---------- */
+  async function openIncident(id, silent) {
+    if (!silent) detail.classList.add("open");
+    try {
+      const res = await fetch(`/api/incidents/${encodeURIComponent(id)}`);
+      const data = await res.json().catch(() => ({}));
+      if (!silent) renderIncidentDetail(data.incident, data.analysis);
+      else if (data.incident) renderIncidentDetail(data.incident, data.analysis);
+      return true;
+    } catch {
+      if (!silent) {
+        $("detailContent").innerHTML = `<h3>Unavailable</h3><p class="meta">Could not load incident <code>${esc(id)}</code>. The backend may be unreachable.</p>`;
+      }
+      return false;
+    }
+  }
+
+  function statusPill(status) {
+    return `<span class="pill ${esc(status || "")}">${esc(status || "?")}</span>`;
+  }
+
+  function renderIncidentDetail(inc, analysis) {
+    if (!inc) {
+      $("detailContent").innerHTML = `<h3>Incident not found</h3>`;
+      return;
+    }
+    const a = analysis || {};
+    const parsed = a.parsed_analysis && typeof a.parsed_analysis === "object" ? a.parsed_analysis : null;
+    const conf = a.confidence_score != null ? `${Math.round(a.confidence_score * 100)}%`
+      : (parsed && parsed.confidence_score != null ? `${Math.round(parsed.confidence_score * 100)}%` : "—");
+    const risk = a.risk_level || (parsed && parsed.risk_level) || "—";
+
+    let analysisHtml = "";
+    if (parsed) {
+      const rows = [];
+      const push = (k, v) => { if (v) rows.push(`<div class="k">${esc(k)}</div><div class="v">${v}</div>`); };
+      push("Root cause", esc(parsed.root_cause || parsed.likely_cause || ""));
+      push("Impact", esc(parsed.impact || parsed.business_impact || ""));
+      push("Summary", esc(parsed.summary || parsed.analysis || ""));
+      const listBlock = (title, arr) => {
+        if (!Array.isArray(arr) || !arr.length) return "";
+        return `<h4>${esc(title)}</h4><ul class="clean">${arr.map((x) => `<li>${esc(typeof x === "string" ? x : JSON.stringify(x))}</li>`).join("")}</ul>`;
+      };
+      analysisHtml = `
+        ${rows.length ? `<div class="kv">${rows.join("")}</div>` : ""}
+        ${listBlock("Evidence", parsed.evidence)}
+        ${listBlock("Recommended actions", parsed.recommended_actions || parsed.actions)}
+        ${listBlock("Monitoring", parsed.monitoring_suggestions)}
+        <h4>Raw analysis</h4><pre>${esc(a.analysis || JSON.stringify(parsed, null, 2))}</pre>`;
+    } else if (a.status === "pending" || a.message === "Analysis is being processed") {
+      analysisHtml = `<div class="analyzing"><span class="spinner" aria-hidden="true"></span> AI analysis in progress…</div>`;
+    } else if (a.analysis && typeof a.analysis === "string") {
+      analysisHtml = `<pre>${esc(a.analysis)}</pre>`;
+    } else if (Object.keys(a).length) {
+      analysisHtml = `<pre>${esc(JSON.stringify(a, null, 2))}</pre>`;
+    } else {
+      analysisHtml = `<div class="analyzing">No analysis available yet.</div>`;
+    }
+
+    $("detailContent").innerHTML = `
+      <h3 id="detailTitle">${esc(inc.title || "Incident")}</h3>
+      <div class="meta">
+        ${statusPill(inc.status)}
+        <span class="sev ${esc(inc.severity)}">${esc(inc.severity)}</span>
+        <span>ID <code>${esc(inc.id)}</code></span>
+        <span>· ${esc(relTime(inc.created_at))}</span>
+      </div>
+      <p style="margin:8px 0 0; color:#cbd5e1; font-size:14px; line-height:1.6">${esc(inc.description || "No description")}</p>
+      <div class="stats">
+        <div class="chip"><span class="k">Status</span><span class="v">${esc(inc.status)}</span></div>
+        <div class="chip"><span class="k">Confidence</span><span class="v">${esc(conf)}</span></div>
+        <div class="chip"><span class="k">Risk</span><span class="v">${esc(risk)}</span></div>
+        <div class="chip"><span class="k">Service</span><span class="v">${esc(inc.service_name || inc.service || "—")}</span></div>
+      </div>
+      <h4>AI analysis</h4>
+      ${analysisHtml}`;
+  }
+
+  function closeDetail() { detail.classList.remove("open"); }
+
+  /* ---------- backend status ---------- */
+  async function refreshBackendStatus() {
+    try {
+      const res = await fetch("/api/backend-status");
+      const data = await res.json();
+      const ok = !!data.reachable;
+      setDot("backendDot", ok ? "green" : "red");
+      const bs = $("backendStatus");
+      bs.textContent = ok ? "connected" : "unreachable";
+      bs.style.color = ok ? "#34d399" : "#f87171";
+      const modeEl = $("aiModeWrap");
+      const mode = (data.aiConfig && (data.aiConfig.mode || data.aiConfig.ai_mode)) || null;
+      modeEl.innerHTML = mode ? `<span class="badge ${esc(mode)}">${esc(mode)}</span>` : `<span class="badge unknown">unknown</span>`;
+      return ok;
+    } catch {
+      setDot("backendDot", "red");
+      $("backendStatus").textContent = "unreachable";
+      return false;
+    }
+  }
+
+  /* ---------- SSE ---------- */
+  function connectLogs() {
+    const es = new EventSource("/api/logs/stream?client_id=control-room-" + Date.now());
+    es.onopen = () => { setDot("sseDot", "green pulse"); $("sseStatus").textContent = "live"; connTextEl.textContent = "Connected to /api/v1/agent-logs/stream"; };
+    es.onerror = () => { setDot("sseDot", "red"); $("sseStatus").textContent = "reconnecting…"; connTextEl.textContent = "Stream interrupted — retrying automatically."; };
+    es.onmessage = (event) => {
+      if (!event.data || event.data === "heartbeat") return;
+      try {
+        const data = JSON.parse(event.data);
+        appendLine(data.data || data);
+      } catch { /* ignore non-JSON frames */ }
+    };
+  }
+
+  /* ---------- wire up ---------- */
+  $("searchInput").addEventListener("input", (e) => { state.query = e.target.value; applyFilter(); });
+  $("refreshIncidents").addEventListener("click", refreshIncidents);
+  $("clearLogs").addEventListener("click", () => { logEl.innerHTML = '<div class="empty">Log cleared.</div>'; state.logEntries = 0; logCountEl.textContent = "0"; });
+  $("pauseLogs").addEventListener("click", (e) => {
+    state.paused = !state.paused;
+    e.target.textContent = state.paused ? "Resume" : "Pause";
+    e.target.setAttribute("aria-pressed", String(state.paused));
+  });
+  $("modalCloseBtn").addEventListener("click", closeDetail);
+  detail.addEventListener("click", (e) => { if (e.target === detail) closeDetail(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDetail(); });
+
+  (async () => {
+    try {
+      const res = await fetch("/api/errors");
+      const data = await res.json();
+      state.errors = data.errors || [];
+      state.categories = data.categories || [];
+    } catch {
+      state.errors = [];
+      state.categories = [];
+    }
+    renderErrors();
+    refreshBackendStatus();
+    setInterval(refreshBackendStatus, 15000);
+    connectLogs();
+    await refreshIncidents();
+    setInterval(refreshIncidents, 10000);
+  })();
+})();
+</script>
+</body>
+</html>
